@@ -3,7 +3,8 @@
 A phone-friendly web UI for a local [OpenCode](https://opencode.ai) server, plus a
 tiny stdlib-only reverse proxy that supplies the upstream credentials.
 
-Two files: `index.html` (single-file UI) and `serve.py` (proxy + static host).
+Three parts: `index.html` (single-file UI), `serve.py` (proxy + static host), and
+`tools/session-digest.py` (renders the per-turn digest the UI shows).
 
 ## Why
 
@@ -11,13 +12,22 @@ The OpenCode UI is built for a terminal or desktop. This lets you read a running
 session and send messages from a phone, over Tailscale or your LAN, without a
 middleman app, without ads, and with attachments.
 
+The chat view is a digest, not a wall of tool cards: each turn shows what you
+asked, what the agent concluded, and one collapsed line for the tools it used.
+
 No ads, no accounts, no telemetry, no "upgrade" prompts. Attach photos and files
 straight from the phone, answer the agent's questions, stop a run that is going
 the wrong way, and see when every message was sent.
 
 ## Features
 
-- Transcript of the recent messages of any session, newest at the bottom.
+- Digest of the active session's recent turns, newest at the bottom. Each turn
+  is two boxes: what you sent, and what the agent concluded.
+- Tool calls collapse to one line (`12 tools - edit×3, shell×9`); tap it to see
+  the full list. Every call carries an `ok`/`FAIL` mark.
+- Files the agent edited or wrote appear as chips under its reply.
+- Your box and the agent's box each end with a name and a timestamp (`me`/`you`)
+  in the browser's local timezone. The raw transcript is not shown.
 - `+ New` starts a fresh session that inherits the agent and model of the one
   you are in. The `x` on a session row deletes that session after a confirmation.
 - Slash commands: `/model` (searchable picker over every model the server
@@ -29,8 +39,6 @@ the wrong way, and see when every message was sent.
   agent and model.
 - Typing `@` lists files from the session directory (`/api/fs/find`) and inserts
   the chosen path.
-- Tool calls and their output in collapsible folds; `question` folds open by
-  default so the question body is readable.
 - Pending question forms render as cards: single select, multi-select, boolean,
   text, and free-text override, with `Send` and `Don't answer`.
 - Stop button that interrupts the running turn.
@@ -39,7 +47,6 @@ the wrong way, and see when every message was sent.
   absolute path is added to the message so the agent can unzip, convert or open
   it with its own tools; images are also sent inline so the model can see them
   without touching the filesystem.
-- Per-message timestamps in the browser's local timezone.
 - Web Push notification when a turn finishes: the proxy watches the session it
   just started and pushes a notification through the browser's push service, so
   the phone alerts even when locked. Tap the bell to subscribe.
@@ -51,6 +58,8 @@ the wrong way, and see when every message was sent.
   `cryptography` for Web Push notifications; without it the proxy still runs and
   the bell reports notifications unavailable.
 - A running `opencode serve` reachable on `127.0.0.1:4096` by default.
+- `tools/session-digest.py` running alongside the proxy and reachable at
+  `/digest` (see Run). It reads the same OpenCode API and renders the digest.
 - A phone on the same Tailscale tailnet. The proxy binds to loopback and is
   reached through `tailscale serve`, which supplies TLS. Any equivalent private
   network plus a TLS terminator works too; do not expose the port publicly.
@@ -67,6 +76,24 @@ python3 serve.py
 
 Then open `https://<machine>.<tailnet>.ts.net` and enter the same username and
 password in the Connect dialog.
+
+The digest view needs its renderer running as a second process:
+
+```bash
+python3 tools/session-digest.py --serve 8899 --directory /path/to/your/project
+```
+
+`--directory` is the project whose sessions the page lists by default; opening a
+session by id works regardless. Expose it under the same origin as the app so the
+UI can fetch it:
+
+```bash
+tailscale serve --bg --https=443 --set-path=/digest http://127.0.0.1:8899
+```
+
+The page is then at `https://<machine>.<tailnet>.ts.net/digest` and the app's
+chat view fills itself from `/digest/api/digest`. Without that route the chat
+shows `digest unavailable: 404`.
 
 Environment variables:
 
@@ -203,6 +230,7 @@ serve`, Caddy, nginx, or an SSH tunnel. Do not expose it to the public internet.
 ## Layout
 
 ```
-index.html   UI: sessions, transcript, folds, forms, attachments
-serve.py     static host for index.html + reverse proxy to opencode serve
+index.html              UI: sessions, digest, forms, attachments
+serve.py                static host for index.html + reverse proxy to opencode serve
+tools/session-digest.py digest renderer: /digest page and /digest/api/digest
 ```
