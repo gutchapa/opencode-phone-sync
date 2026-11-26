@@ -1,5 +1,7 @@
 # opencode-phone-sync
 
+![Digest view on a phone](docs/demo.gif)
+
 A phone-friendly web UI for a local [OpenCode](https://opencode.ai) server, plus a
 tiny stdlib-only reverse proxy that supplies the upstream credentials.
 
